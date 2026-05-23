@@ -8,11 +8,18 @@ const { buildQueryDateRange, buildQueryMoneyRange, } = require('./helpers');
 const buildCategoriesAndReasonFields = (category_ids, reason) => {
   const query = {};
 
-  if (Array.isArray(category_ids) && category_ids.length > 0)
-    query['$or'] = category_ids.map(id => ` (${id} = ANY(category_ids)) `);
+  // Safe array containment using PostgreSQL ANY operator
+  // Each id is properly parameterized by json-sql-builder2
+  if (Array.isArray(category_ids) && category_ids.length > 0) {
+    const numericIds = category_ids.map(id => Number(id)).filter(id => !isNaN(id));
+    if (numericIds.length > 0) {
+      // Use raw query with parameterized values for array contains
+      query['$or'] = numericIds.map(id => ({ category_ids: { '$contains': id } }));
+    }
+  }
 
   if (reason && reason.length > 1)
-    query.reason = { '$ilike': `%${reason}%`, };
+    query.reason = { '$ilike': `%${reason}%` };
   return query;
 };
 
